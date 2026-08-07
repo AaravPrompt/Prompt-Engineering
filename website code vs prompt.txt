@@ -1,0 +1,335 @@
+from flask import Flask, render_template_string
+
+app = Flask(__name__)
+
+# --- PROMPT DATABASE ---
+PROMPTS_DB = {
+    "homework": {
+        "title": "📝 Homework Help & Problem Solving",
+        "description": "When you are stuck on an assignment, use the AI as a tutor rather than an answer key.",
+        "prompts": [
+            {"name": "Step-by-Step Math", "text": "\"Break down this complex math problem step-by-step: [insert problem]. Don't just give me the answer; explain the logic and formulas used for each step.\""},
+            {"name": "The 'Hint' Prompt", "text": "\"I'm stuck on this homework question: [insert question]. Can you give me a conceptual hint or point me in the right direction without giving away the final answer?\""},
+            {"name": "Explain Like I'm 5 (ELI5)", "text": "\"Explain the concept of [concept] to me as if I were a high school freshman. Use a real-world analogy to make it easier to understand.\""},
+            {"name": "Code Debugging", "text": "\"Review my code for this assignment and point out any syntax errors or logical bugs. Don't fix it for me, but tell me which lines to look at and why. Here is the code: [paste code].\""},
+            {"name": "Language Translation", "text": "\"Translate this text from [Language A] to [Language B]. After translating, break down the grammar rules and vocabulary used so I can understand how the sentence is structured: [text].\""}
+        ]
+    },
+    "studying": {
+        "title": "🧠 Studying & Exam Prep",
+        "description": "Use AI to generate practice materials and test your knowledge before the actual exam.",
+        "prompts": [
+            {"name": "Practice Quiz", "text": "\"Create a 15-question multiple-choice quiz on [topic]. Do not give me the answers immediately. Ask me one question at a time, wait for my response, and then tell me if I am right or wrong with an explanation.\""},
+            {"name": "Study Guide Generator", "text": "\"Create a comprehensive study guide for a [subject] exam covering the following topics: [list topics]. Include a one-paragraph summary for each, 5 key terms with definitions, and the most important concept to remember.\""},
+            {"name": "Flashcard Creator", "text": "\"Turn these class notes into a set of flashcards. Format it as a table with the 'Concept/Term' on the left and the 'Definition/Explanation' on the right: [paste notes].\""}
+        ]
+    },
+    "essay": {
+        "title": "✍️ Essay Writing & Brainstorming",
+        "description": "AI is excellent for overcoming writer's block, structuring your thoughts, and refining your drafts.",
+        "prompts": [
+            {"name": "Thesis Brainstorming", "text": "\"I need to write a [number]-page essay about [topic]. Help me brainstorm 3 strong, arguable thesis statements I could use.\""},
+            {"name": "Outline Generation", "text": "\"I need to write a compare and contrast essay on [Subject A] and [Subject B]. Help me identify 4 meaningful points of comparison and build a detailed outline.\""},
+            {"name": "Draft Feedback", "text": "\"Review my essay draft for clarity, flow, and structural issues. Do not rewrite it for me. Instead, give me bulleted feedback on how I can improve the transitions and strengthen my arguments: [paste draft].\""}
+        ]
+    },
+    "culinary": {
+        "title": "🍳 Food & Content Creation (Custom Style)",
+        "description": "Generate scripts, titles, and concepts tailored for culinary channels.",
+        "prompts": [
+            {"name": "Viral Recipe Titles", "text": "\"Generate 5 highly clickable YouTube titles for a traditional recipe video featuring शाही मुर्ग मुसल्लम ग्रेव्ही. Include trending keywords.\""},
+            {"name": "Short-Form Voiceover", "text": "\"Write a 60-second engaging voiceover script for an Instagram Reel demonstrating how to make Vangyache Bharit.\""},
+            {"name": "Thumbnail Design", "text": "\"Describe a visually striking thumbnail layout for a Puran Poli tutorial video. Include suggestions for text overlays and background elements.\""}
+        ]
+    }
+}
+
+# --- COMMON CSS FOR BOTH PAGES ---
+COMMON_CSS = """
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        margin: 0;
+        padding: 0;
+        /* AI Tech Grid Background */
+        background-color: #0a0a12;
+        background-image: 
+            linear-gradient(rgba(0, 255, 255, 0.05) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0, 255, 255, 0.05) 1px, transparent 1px);
+        background-size: 30px 30px;
+        color: #e2e8f0;
+    }
+    header {
+        background: linear-gradient(135deg, #0b1120 0%, #172554 100%);
+        color: #fff;
+        padding: 3rem 2rem;
+        text-align: center;
+        border-bottom: 2px solid #00f2fe;
+        box-shadow: 0 0 20px rgba(0, 242, 254, 0.2);
+    }
+    header h1 {
+        margin: 0;
+        font-size: 3rem;
+        /* Glowing Gradient Text */
+        background: -webkit-linear-gradient(#00f2fe, #4facfe);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        text-transform: uppercase;
+        letter-spacing: 2px;
+    }
+    header p {
+        margin-top: 15px;
+        font-size: 1.2rem;
+        color: #94a3b8;
+    }
+    .container {
+        max-width: 1000px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+    }
+    /* Glassmorphism Cards */
+    .card-style {
+        background: rgba(15, 23, 42, 0.8);
+        backdrop-filter: blur(10px);
+        border: 1px solid #1e3a8a;
+        padding: 1.5rem;
+        border-radius: 12px;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    }
+"""
+
+# --- MAIN PAGE HTML ---
+MAIN_TEMPLATE = f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aarav Prompt Services</title>
+    <style>
+        {COMMON_CSS}
+        .section-header {{
+            color: #00f2fe;
+            border-bottom: 2px solid #1e3a8a;
+            padding-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }}
+        .category-list {{
+            display: grid;
+            gap: 20px;
+            margin-top: 2rem;
+        }}
+        .category-card {{
+            text-decoration: none;
+            color: inherit;
+            display: block;
+            border-left: 5px solid #00f2fe;
+            transition: all 0.3s ease;
+        }}
+        .category-card:hover {{
+            transform: translateY(-5px);
+            box-shadow: 0 0 20px rgba(0, 242, 254, 0.3);
+            border-color: #00f2fe;
+        }}
+        .category-card h3 {{
+            margin: 0 0 10px 0;
+            color: #fff;
+            font-size: 1.5rem;
+        }}
+        .category-card p {{
+            margin: 0;
+            color: #94a3b8;
+        }}
+        /* Tech Pricing Table */
+        .pricing-section {{
+            margin-top: 4rem;
+            font-family: 'Courier New', Courier, monospace;
+        }}
+        table {{
+            border-collapse: collapse;
+            width: 100%;
+            margin-bottom: 2rem;
+            font-size: 1.1rem;
+            background-color: rgba(0,0,0,0.4);
+        }}
+        th, td {{
+            border: 1px solid #1e3a8a;
+            padding: 12px;
+            text-align: left;
+        }}
+        th {{ 
+            background-color: #172554; 
+            color: #00f2fe;
+            text-transform: uppercase;
+        }}
+        td {{ color: #e2e8f0; }}
+        .footer-images {{ text-align: center; margin-top: 2rem; }}
+        .footer-images img {{ max-width: 100%; margin-bottom: 1rem; border: 1px solid #1e3a8a; border-radius: 8px; }}
+        .whatsapp-contact {{
+            text-align: center;
+            margin-top: 3rem;
+            margin-bottom: 3rem;
+            padding: 2rem;
+            background: linear-gradient(90deg, #0f172a, #064e3b, #0f172a);
+            border: 1px solid #10b981;
+            color: white;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border-radius: 12px;
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.2);
+        }}
+        .whatsapp-contact a {{ color: #34d399; text-decoration: none; }}
+        .whatsapp-contact a:hover {{ text-decoration: underline; color: #6ee7b7; text-shadow: 0 0 10px #34d399; }}
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Aarav prompt services</h1>
+        <p>100+ AI Prompts | Master Your Workflow | Contact Below for Custom Styles</p>
+    </header>
+
+    <div class="container">
+        <h2 class="section-header">Select a Database Category</h2>
+        
+        <div class="category-list">
+            {{% for key, data in prompts.items() %}}
+            <a href="/category/{{{{ key }}}}" class="card-style category-card">
+                <h3>{{{{ data.title }}}}</h3>
+                <p>{{{{ data.description }}}}</p>
+            </a>
+            {{% end %}}
+        </div>
+
+        <div class="card-style pricing-section">
+            <h2 class="section-header">PRICING_MATRIX.EXE</h2>
+            <p style="color: #64748b;">> 1. simple homework prompt free on website</p>
+
+            <table>
+                <thead><tr><th>difficulty</th><th>EASY</th><th>MEDIUM</th><th>HARD</th><th>PROFESSIONAL</th></tr></thead>
+                <tbody><tr><td>AI IMAGE</td><td>99</td><td>125</td><td>199</td><td>249</td></tr></tbody>
+            </table>
+
+            <p style="margin-top: 2rem; font-weight: bold; color: #00f2fe;">> AI VIDEO SEC</p>
+            <table>
+                <thead><tr><th>difficulty</th><th>EASY</th><th>MEDIUM</th><th>HARD</th><th>PROFESSIONAL</th></tr></thead>
+                <tbody>
+                    <tr><td>0 TO 10</td><td>99</td><td>99</td><td>99</td><td>149</td></tr>
+                    <tr><td>15 SEC</td><td>125</td><td>149</td><td>179</td><td>179</td></tr>
+                    <tr><td>20 SEC</td><td>159</td><td>179</td><td>199</td><td>249</td></tr>
+                    <tr><td>30 SEC</td><td>249</td><td>342</td><td>370</td><td>399</td></tr>
+                    <tr><td>40 SEC</td><td>299</td><td>359</td><td>399</td><td>429</td></tr>
+                    <tr><td>50 TO 1MIN</td><td>399</td><td>479</td><td>499</td><td>550</td></tr>
+                </tbody>
+            </table>
+
+            <table style="margin-top: 2rem;">
+                <thead><tr><th>difficulty</th><th>EASY</th><th>MEDIUM</th><th>HARD</th><th>PROFESSIONAL</th></tr></thead>
+                <tbody>
+                    <tr><td>IN CODE</td><td>EASY PROGRAM</td><td>2D GAMES</td><td>WEBSI-IES</td><td>3D GAMES</td></tr>
+                    <tr><td>PRICE</td><td>299</td><td>399</td><td>799</td><td>1599</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="footer-images">
+            <img src="image_b63551.png" alt="AI Image and Video Pricing Table">
+            <img src="image_b5e248.png" alt="Code Pricing Table">
+        </div>
+        
+        <div class="whatsapp-contact">
+            <p>Initiate Secure Chat Protocol:<br> 
+            <a href="https://wa.me/918421084521" target="_blank">WhatsApp: +91 8421084521</a></p>
+        </div>
+    </div>
+</body>
+</html>
+"""
+
+# --- CATEGORY PAGE HTML ---
+CATEGORY_TEMPLATE = f"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{{{ category.title }}}} - Aarav Prompt Services</title>
+    <style>
+        {COMMON_CSS}
+        .back-btn {{
+            display: inline-block;
+            margin-bottom: 20px;
+            background-color: transparent;
+            color: #00f2fe;
+            padding: 10px 20px;
+            text-decoration: none;
+            border: 1px solid #00f2fe;
+            border-radius: 5px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }}
+        .back-btn:hover {{ 
+            background-color: #00f2fe; 
+            color: #0a0a12;
+            box-shadow: 0 0 15px rgba(0, 242, 254, 0.5);
+        }}
+        .prompt-card {{
+            margin-bottom: 1.5rem;
+            border-left: 5px solid #4facfe;
+        }}
+        .prompt-highlight {{
+            background: #000;
+            border: 1px solid #334155;
+            border-left: 4px solid #00f2fe;
+            color: #34d399; /* Console Green */
+            padding: 15px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            margin-top: 15px;
+            white-space: pre-wrap;
+            font-size: 1.1rem;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.8);
+        }}
+        .prompt-highlight::before {{
+            content: ">_ ";
+            color: #94a3b8;
+        }}
+    </style>
+</head>
+<body>
+    <header>
+        <h1 style="font-size: 2rem;">{{{{ category.title }}}}</h1>
+        <p>{{{{ category.description }}}}</p>
+    </header>
+
+    <div class="container">
+        <a href="/" class="back-btn">← Terminate Session & Return</a>
+        
+        {{% for prompt in category.prompts %}}
+        <div class="card-style prompt-card">
+            <h3 style="margin-top: 0; color: #fff;">{{{{ prompt.name }}}}</h3>
+            <div class="prompt-highlight">{{{{ prompt.text }}}}</div>
+        </div>
+        {{% end %}}
+    </div>
+</body>
+</html>
+"""
+
+# --- ROUTES ---
+
+@app.route('/')
+def home():
+    # Format the template first to handle double brackets, then replace jinja tags
+    formatted = MAIN_TEMPLATE.replace("{% end %}", "{% endfor %}")
+    return render_template_string(formatted, prompts=PROMPTS_DB)
+
+@app.route('/category/<cat_id>')
+def category_page(cat_id):
+    category_data = PROMPTS_DB.get(cat_id)
+    if not category_data:
+        return "Category not found", 404
+        
+    formatted = CATEGORY_TEMPLATE.replace("{% end %}", "{% endfor %}")
+    return render_template_string(formatted, category=category_data)
+
+if __name__ == '__main__':
+    app.run(debug=True)
